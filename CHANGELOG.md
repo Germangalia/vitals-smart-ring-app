@@ -6,6 +6,15 @@ One version covers the whole repository. Both apps are built from `r99.version` 
 
 ## Unreleased
 
+### Added
+
+- **Battery warnings set in Settings.** Two levels from 0 to 100 (Off at zero): one warns once
+  when the ring falls below it, the other once when a charging ring reaches it. The charged one is
+  Off until set, so nobody gets a new interruption they did not ask for. Both read the
+  confirmed `deviceInfo` battery level, fire at most once per charge or discharge, and have a
+  notification channel of their own so they can be silenced without touching the other notices.
+  They are local notifications and send nothing anywhere.
+
 ### Changed
 
 - **Finger on/off is detected faster.** The wear probe now quickens to every 15 seconds while the

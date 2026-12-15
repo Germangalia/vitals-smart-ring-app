@@ -64,4 +64,30 @@ object BatteryWarnings {
     /** A charged warning is re-armed once unplugged or the level has fallen below the target. */
     fun clearCharged(percent: Int, charging: Boolean, threshold: Int): Boolean =
         !charging || percent < threshold
+
+    /** What a single battery answer leads to: which warnings to post and which flags to keep. */
+    data class Outcome(
+        val lowAnnounced: Boolean,
+        val chargedAnnounced: Boolean,
+        val warnLow: Boolean,
+        val warnCharged: Boolean
+    )
+
+    /**
+     * The whole decision for one answer, so the caller cannot evaluate a new percentage against a
+     * stale charging state. [percent] and [charging] must both be the values from that answer.
+     */
+    fun evaluate(
+        percent: Int,
+        charging: Boolean,
+        alerts: BatteryAlerts,
+        lowAnnounced: Boolean,
+        chargedAnnounced: Boolean
+    ): Outcome {
+        val low = lowAnnounced && !clearLow(percent, charging, alerts.low)
+        val charged = chargedAnnounced && !clearCharged(percent, charging, alerts.charged)
+        val warnLow = lowDue(percent, charging, alerts.low, low)
+        val warnCharged = chargedDue(percent, charging, alerts.charged, charged)
+        return Outcome(low || warnLow, charged || warnCharged, warnLow, warnCharged)
+    }
 }

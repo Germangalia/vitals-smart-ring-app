@@ -72,4 +72,40 @@ class BatteryAlertsTest {
         assertFalse(BatteryWarnings.lowDue(100, true, 100, false))
         assertFalse(BatteryWarnings.chargedDue(1, false, 1, false))
     }
+
+    /**
+     * The regression behind the review: the same frame carries the level and the charging state.
+     * A low level arriving in the instant the ring goes on charge must not announce a flat ring —
+     * the fresh charging state has to be part of the decision, not the one from the last answer.
+     */
+    @Test fun `a low ring going on the charger does not announce a low battery`() {
+        val alerts = BatteryAlerts(low = 50, charged = 100)
+        val justPlugged = BatteryWarnings.evaluate(20, true, alerts, lowAnnounced = false, chargedAnnounced = false)
+        assertFalse(justPlugged.warnLow)
+        assertFalse(justPlugged.lowAnnounced)
+        assertFalse(justPlugged.warnCharged) // still below the charge target
+        // Once the target is reached the charged warning takes over instead.
+        val reached = BatteryWarnings.evaluate(100, true, alerts, lowAnnounced = false, chargedAnnounced = false)
+        assertFalse(reached.warnLow)
+        assertTrue(reached.warnCharged)
+        assertTrue(reached.chargedAnnounced)
+    }
+
+    /** Charging also clears a low warning that had already been given, without repeating it. */
+    @Test fun `charging re-arms an announced low warning without posting it again`() {
+        val alerts = BatteryAlerts(low = 50, charged = 80)
+        val outcome = BatteryWarnings.evaluate(85, true, alerts, lowAnnounced = true, chargedAnnounced = false)
+        assertFalse(outcome.warnLow)
+        assertFalse(outcome.lowAnnounced)
+        assertTrue(outcome.warnCharged)
+    }
+
+    /** Unplugging clears the charge warning, so the next charge is a fresh episode. */
+    @Test fun `unplugging re-arms an announced charge warning`() {
+        val alerts = BatteryAlerts(low = 20, charged = 90)
+        val outcome = BatteryWarnings.evaluate(95, false, alerts, lowAnnounced = false, chargedAnnounced = true)
+        assertFalse(outcome.warnCharged)
+        assertFalse(outcome.chargedAnnounced)
+        assertFalse(outcome.warnLow)
+    }
 }

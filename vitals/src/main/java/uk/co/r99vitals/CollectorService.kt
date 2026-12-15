@@ -427,12 +427,13 @@ class CollectorService : Service() {
     }
 
     /**
-     * The level just heard. Both the polled answer and the ring's own battery push feed this;
-     * the push's one-byte layout is only inferred, so the polled answer stays the source that is
-     * trusted for the number. Either way a fresh percentage is all the warnings need.
+     * The confirmed battery answer. Both fields are updated before anything is decided: the same
+     * frame carries the level and the charging state, and judging a new level against yesterday's
+     * charger state would fire a false low warning in the instant the ring goes on its charger.
      */
-    private fun noteBattery(percent: Int) {
+    private fun notePower(percent: Int, on: Boolean) {
         batteryPercent = percent
+        noteCharging(on)
         checkBattery()
     }
 
@@ -446,20 +447,19 @@ class CollectorService : Service() {
         val percent = batteryPercent ?: return
         val prefs = getSharedPreferences("ring", Context.MODE_PRIVATE)
         val alerts = BatteryAlerts.read(prefs)
-        var low = prefs.getBoolean("batteryLowAnnounced", false)
-        var charged = prefs.getBoolean("batteryChargedAnnounced", false)
-        if (low && BatteryWarnings.clearLow(percent, charging, alerts.low)) low = false
-        if (charged && BatteryWarnings.clearCharged(percent, charging, alerts.charged)) charged = false
-        if (BatteryWarnings.lowDue(percent, charging, alerts.low, low)) {
-            low = true
+        val outcome = BatteryWarnings.evaluate(
+            percent, charging, alerts,
+            prefs.getBoolean("batteryLowAnnounced", false),
+            prefs.getBoolean("batteryChargedAnnounced", false)
+        )
+        if (outcome.warnLow) {
             announceBattery(
                 "Ring battery at $percent%",
                 "Nearly flat. Put the ring on its charger soon — readings stop once it runs out.",
                 BATTERY_LOW_NOTIFICATION, 7
             )
         }
-        if (BatteryWarnings.chargedDue(percent, charging, alerts.charged, charged)) {
-            charged = true
+        if (outcome.warnCharged) {
             announceBattery(
                 "Ring charged to $percent%",
                 "The ring has reached ${alerts.charged}%. You can take it off the charger.",
@@ -467,8 +467,8 @@ class CollectorService : Service() {
             )
         }
         prefs.edit()
-            .putBoolean("batteryLowAnnounced", low)
-            .putBoolean("batteryChargedAnnounced", charged)
+            .putBoolean("batteryLowAnnounced", outcome.lowAnnounced)
+            .putBoolean("batteryChargedAnnounced", outcome.chargedAnnounced)
             .apply()
     }
 
@@ -919,9 +919,8 @@ class CollectorService : Service() {
             detector.abandon()
         }
         refresh()
-        // A change of charger clears one warning and may start the other, even if the level
-        // itself has not moved since the last answer.
-        checkBattery()
+        // The warnings are decided by notePower once both fields are up to date. This method only
+        // records the change in history, the link log and any workout it interrupts.
     }
 
     /**
@@ -1276,15 +1275,9 @@ class CollectorService : Service() {
                 recordSteps(reading, pushed = false)
             }
             // The answer to asking about charging — see watchCharging. Its percentage is the
-            // confirmed source for the battery warnings; the charging state is handled below.
-            is Ring.Reading.Power -> {
-                noteBattery(reading.percent)
-                noteCharging(reading.charging)
-            }
-            // Real_UploadBatteryLevel, pushed on its own. Its one-byte layout is only inferred —
-            // see Ring.Battery — so this is a bonus on top of the polled answer, never the only
-            // source of a number the wearer is warned about.
-            is Ring.Reading.Battery -> noteBattery(reading.percent)
+            // confirmed source for the battery warnings, and both fields are applied together in
+            // notePower before anything is decided.
+            is Ring.Reading.Power -> notePower(reading.percent, reading.charging)
             // How a measurement ended, whether a probe's or a workout's: the ring says here when
             // it refused for want of a finger — see watchWear.
             is Ring.Reading.Finished -> when {
@@ -1297,7 +1290,7 @@ class CollectorService : Service() {
             // ponytail: heart arrives on the SIG characteristic above, but automatic blood
             // oxygen and pressure still show up nowhere. Log what else the ring pushes while
             // unattended; drop this once those two are identified as well. Frames this app
-            // knows and collects now, such as the battery push, are not the mystery.
+            // knows but does not collect, such as the battery push, are not the mystery.
             else -> if (BuildConfig.DEBUG && reading == null) {
                 android.util.Log.d("r99", "unrecognised push ${value.joinToString("") { "%02X".format(it) }}")
             }

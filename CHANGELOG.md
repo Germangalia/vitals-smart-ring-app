@@ -25,6 +25,10 @@ One version covers the whole repository. Both apps are built from `r99.version` 
 
 ### Fixed
 
+- **Putting the ring on charge cannot announce a flat battery.** The battery warnings now judge a
+  level against the charging state from the same answer, rather than the state from the last poll.
+  Only the verified `deviceInfo` percentage feeds them; the inferred `06 15` push stays out of the
+  decision until it has been independently verified.
 - **Workout heart rate stays with the workout.** Readings taken during a workout were written
   into the day's readings as well, so a run's hour of high heart rates sat among the scheduled
   resting ones and pulled up the day's averages and trends. A workout's readings now go to the

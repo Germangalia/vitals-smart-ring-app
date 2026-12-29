@@ -86,6 +86,8 @@ class VitalsActivity : AppCompatActivity() {
     private var plan by mutableStateOf(SleepPlan())
     /** The two battery levels, edited in Settings and handed to the collector as it changes. */
     private var batteryAlerts by mutableStateOf(BatteryAlerts())
+    /** How often the collector probes the ring for wear — a direct trade with ring battery. */
+    private var wearProbe by mutableStateOf(WearProbeMode.DEFAULT)
     private val saved by lazy { getSharedPreferences("ring", MODE_PRIVATE) }
     private var ringAddress: String?
         get() = saved.getString("address", null)
@@ -201,6 +203,7 @@ class VitalsActivity : AppCompatActivity() {
         profile = Profile.read(saved)
         plan = SleepPlan.read(saved)
         batteryAlerts = BatteryAlerts.read(saved)
+        wearProbe = WearProbeMode.read(saved)
         val onboardingSeen = saved.getInt("onboardingSeen", 0)
         val lastHeart = history.latest("heart")
         val lastOxygen = history.latest("oxygen")
@@ -265,6 +268,8 @@ class VitalsActivity : AppCompatActivity() {
                     onBatteryDone = {
                         if (ringAddress != null) CollectorService.batterySettingsChanged(this)
                     },
+                    wearProbe = wearProbe,
+                    onWearProbe = { updateWearProbe(it) },
                     onProfile = { updateProfile(it) },
                     onNightMode = { mode ->
                         nightMode = mode
@@ -409,6 +414,12 @@ class VitalsActivity : AppCompatActivity() {
         // The collector reads the levels from here whenever it checks the battery, and Settings
         // tells it once the wheel closes — see onBatteryDone. Writing on each tick keeps the
         // value the wearer chose even if the sheet is swiped away.
+    }
+
+    private fun updateWearProbe(mode: WearProbeMode) {
+        wearProbe = mode
+        WearProbeMode.write(saved, mode)
+        if (ringAddress != null) CollectorService.wearSettingsChanged(this)
     }
 
     private val onboardingNotifications = registerForActivityResult(

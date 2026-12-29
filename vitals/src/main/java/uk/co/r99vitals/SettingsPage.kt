@@ -181,6 +181,9 @@ fun SettingsPage(
     onBattery: (BatteryAlerts) -> Unit,
     /** Told once when the wheel closes, so the collector is not restarted on every scroll tick. */
     onBatteryDone: () -> Unit,
+    /** How often the collector measures the ring just to learn whether it is on a finger. */
+    wearProbe: WearProbeMode,
+    onWearProbe: (WearProbeMode) -> Unit,
     onProfile: (Profile) -> Unit,
     onNightMode: (Int) -> Unit,
     onGoal: (Int) -> Unit,
@@ -452,6 +455,37 @@ fun SettingsPage(
             "One warning when the ring falls below the first level, and one when it reaches the " +
                 "second while charging. Each fires once per charge or discharge and can be set " +
                 "to Off. The level comes from the ring even while the app is closed."
+        )
+
+        Section("WEAR DETECTION")
+        Panel {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp)) {
+                Text("Check finger", color = Ink.muted, fontSize = 15.sp)
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    WearProbeMode.entries.forEach { mode ->
+                        Toggle(
+                            when (mode) {
+                                WearProbeMode.Off -> "Off"
+                                WearProbeMode.Eco -> "Eco"
+                                WearProbeMode.Balanced -> "Balanced"
+                                WearProbeMode.Fast -> "Fast"
+                            },
+                            wearProbe == mode,
+                            horizontalPad = 10
+                        ) { onWearProbe(mode) }
+                    }
+                }
+            }
+        }
+        Note(
+            "The ring gives no direct signal for being on a finger, so Vitals runs a short " +
+                "measurement to find out. Off stops those measurements and saves the most battery, " +
+                "but readings may continue while the ring is off your finger. Eco, Balanced and " +
+                "Fast check progressively more often, from every 3 minutes down to every 45 seconds."
         )
 
         // A phone setting, not the ring's: whether Android lets the collector keep the link up
@@ -908,7 +942,13 @@ internal fun Swatch(tone: SkinTone, chosen: Boolean, onPick: () -> Unit) {
 }
 
 @Composable
-internal fun Toggle(label: String, chosen: Boolean, onPick: () -> Unit) {
+internal fun Toggle(
+    label: String,
+    chosen: Boolean,
+    /** Tighter horizontal padding for rows that hold several choices at once. */
+    horizontalPad: Int = 16,
+    onPick: () -> Unit
+) {
     Text(
         label,
         color = if (chosen) Ink.canvas else Ink.text,
@@ -917,7 +957,7 @@ internal fun Toggle(label: String, chosen: Boolean, onPick: () -> Unit) {
             .clip(CircleShape)
             .background(if (chosen) Ink.motion else Ink.canvas)
             .clickableNoRippleShared(onPick)
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = horizontalPad.dp, vertical = 8.dp)
     )
 }
 

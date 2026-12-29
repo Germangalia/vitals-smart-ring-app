@@ -8,6 +8,11 @@ One version covers the whole repository. Both apps are built from `r99.version` 
 
 ### Added
 
+- **Wear detection cadence set in Settings.** *Off / Eco / Balanced / Fast* control how often the
+  collector runs a measurement to learn whether the ring is on a finger — the one steady demand
+  Vitals puts on the ring's optical sensor. Each active step is exactly twice as slow as the last
+  (steady 45 s / 90 s / 3 min, with fast probes three times as often), and Off stops them entirely
+  and falls back to the charging state. Balanced is the default, halving the probes of Fast.
 - **Battery warnings set in Settings.** Two levels from 0 to 100 (Off at zero): one warns once
   when the ring falls below it, the other once when a charging ring reaches it. The charged one is
   Off until set, so nobody gets a new interruption they did not ask for. Both read the
@@ -17,6 +22,9 @@ One version covers the whole repository. Both apps are built from `r99.version` 
 
 ### Changed
 
+- **Finger on/off detection no longer runs at a fixed fast cadence.** It defaults to Balanced —
+  half as many measurements as Fast — and can be set to Off, Eco, Balanced or Fast in Settings to
+  trade battery life against how soon a worn or unworn ring is noticed.
 - **Finger on/off is detected faster.** The wear probe now quickens to every 15 seconds while the
   state is changing or just after connecting, and eases back to every 45 seconds once it holds, so
   taking the ring off or putting it on is noticed within a probe or two rather than up to a minute.

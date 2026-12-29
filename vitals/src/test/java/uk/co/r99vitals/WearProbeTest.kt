@@ -2,7 +2,9 @@ package uk.co.r99vitals
 
 import android.content.Context
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -63,5 +65,16 @@ class WearProbeTest {
         assertEquals(mode.windowMs, WearProbe.window(mode))
         assertEquals(mode.fastMs, WearProbe.interval(mode, 1_000L, 5_000L))
         assertEquals(mode.steadyMs, WearProbe.interval(mode, 5_000L, 5_000L))
+    }
+
+    /** Starting in Off must not inherit an old "off finger" flag that suppresses every vital. */
+    @Test fun `Off clears a carried-over off-finger state on start`() {
+        assertFalse(WearProbe.initialWorn(WearProbeMode.Balanced, false))
+        assertTrue(WearProbe.initialWorn(WearProbeMode.Off, false))
+        assertTrue(WearProbe.initialWorn(WearProbeMode.Fast, true))
+        assertFalse(WearProbe.tracksWorn(WearProbeMode.Off))
+        assertTrue(WearProbe.tracksWorn(WearProbeMode.Eco))
+        assertTrue(WearProbe.tracksWorn(WearProbeMode.Balanced))
+        assertTrue(WearProbe.tracksWorn(WearProbeMode.Fast))
     }
 }

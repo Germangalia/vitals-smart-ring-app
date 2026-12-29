@@ -67,4 +67,14 @@ object WearProbe {
 
     /** How long probing stays fast after a connection or a wear-state change. */
     fun window(mode: WearProbeMode): Long = mode.windowMs
+
+    /**
+     * The wear state to start with. Off has no probe that could ever learn the ring is back on a
+     * finger, so an old "off finger" flag must not be carried over and suppress every live vital.
+     */
+    fun initialWorn(mode: WearProbeMode, savedWorn: Boolean): Boolean =
+        savedWorn || mode == WearProbeMode.Off
+
+    /** Whether measurement results may change the wear state at all. */
+    fun tracksWorn(mode: WearProbeMode): Boolean = mode != WearProbeMode.Off
 }

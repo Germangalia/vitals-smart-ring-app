@@ -168,7 +168,9 @@ class CollectorService : Service() {
         charging = history.chargingAt()
         // Last known, so the home page and the notification do not flash a wrong wear state before
         // the first probe. See watchWear; the open app reads this same value back.
-        worn = saved.getBoolean("worn", true)
+        val savedWorn = saved.getBoolean("worn", true)
+        worn = WearProbe.initialWorn(WearProbeMode.read(saved), savedWorn)
+        if (worn != savedWorn) saved.edit().putBoolean("worn", true).apply()
         promote(location = false)
         ContextCompat.registerReceiver(
             this, unlocked, IntentFilter(Intent.ACTION_USER_PRESENT), ContextCompat.RECEIVER_NOT_EXPORTED
@@ -1024,6 +1026,9 @@ class CollectorService : Service() {
     private fun markWorn(on: Boolean) {
         probeAnswered = true
         endProbeNow()
+        // A measurement left in flight when Off was chosen can still report a wear result. In Off
+        // there is no probe to recover from that, so keep the optimistic wear state instead.
+        if (!WearProbe.tracksWorn(WearProbeMode.read(saved))) return
         if (on == worn) return
         worn = on
         probeFastFor()

@@ -204,6 +204,11 @@ class VitalsActivity : AppCompatActivity() {
         plan = SleepPlan.read(saved)
         batteryAlerts = BatteryAlerts.read(saved)
         wearProbe = WearProbeMode.read(saved)
+        if (wearProbe == WearProbeMode.Off) {
+            // No probe can recover from an old "off finger" flag, so start optimistic.
+            saved.edit().putBoolean("worn", true).apply()
+            ui = ui.copy(worn = true)
+        }
         val onboardingSeen = saved.getInt("onboardingSeen", 0)
         val lastHeart = history.latest("heart")
         val lastOxygen = history.latest("oxygen")
@@ -419,6 +424,10 @@ class VitalsActivity : AppCompatActivity() {
     private fun updateWearProbe(mode: WearProbeMode) {
         wearProbe = mode
         WearProbeMode.write(saved, mode)
+        if (mode == WearProbeMode.Off) {
+            saved.edit().putBoolean("worn", true).apply()
+            ui = ui.copy(worn = true)
+        }
         if (ringAddress != null) CollectorService.wearSettingsChanged(this)
     }
 
@@ -1494,7 +1503,10 @@ class VitalsActivity : AppCompatActivity() {
                 // the wearer took themselves is trusted as theirs, so this only steers the
                 // automatic ones — see [keep]. Written to the shared pref too, so the battery tick
                 // reads back what this just learned rather than overwriting it.
-                val wornNow = if (reading.notWorn) false else if (reading.result == Ring.MEASURE_OK) true else ui.worn
+                val wornNow = if (!WearProbe.tracksWorn(wearProbe)) true
+                    else if (reading.notWorn) false
+                    else if (reading.result == Ring.MEASURE_OK) true
+                    else ui.worn
                 if (wornNow != ui.worn) {
                     ui = ui.copy(worn = wornNow)
                     saved.edit().putBoolean("worn", wornNow).apply()

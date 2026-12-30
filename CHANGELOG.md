@@ -13,6 +13,10 @@ One version covers the whole repository. Both apps are built from `r99.version` 
   Vitals puts on the ring's optical sensor. Each active step is exactly twice as slow as the last
   (steady 45 s / 90 s / 3 min, with fast probes three times as often), and Off stops them entirely
   and falls back to the charging state. Balanced is the default, halving the probes of Fast.
+- **Workout rest threshold set in Settings.** *Workouts → Rest before ending* takes whole minutes
+  from 3 to 60, defaulting to 10. A detected workout now tolerates a longer stop without being
+  split in two: after two minutes of stillness the heart sensor pauses while the session stays
+  open, and resumes when you move again. A stop longer than the chosen threshold still ends it.
 - **Battery warnings set in Settings.** Two levels from 0 to 100 (Off at zero): one warns once
   when the ring falls below it, the other once when a charging ring reaches it. The charged one is
   Off until set, so nobody gets a new interruption they did not ask for. Both read the

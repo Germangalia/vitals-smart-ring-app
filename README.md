@@ -87,19 +87,18 @@ vital tab carries its own chart, statistics and day-by-day history.
 - **Sleep**: the ring stages its own nights and hands them over only when asked, so the app asks
   on every connection — the night is drawn as a hypnogram, scored out of a hundred against the
   wearer's own bedtime and wake time, and summarised by week and by month.
-- **Notifications**: seven things ever interrupt anyone, each on its own channel so any of them can
-  be silenced from the phone's own settings without touching the others — an optional bedtime
-  reminder and a morning sleep report, both off until switched on; a warning when the step count
-  has sat still long enough to mean a stopped ring rather than a still wearer; a note when a
-  walk or a run has been found and recorded; a quiet one when the ring has been out of reach
-  for a couple of hours, since a missing link otherwise looks exactly like a day without walking;
-  and two battery warnings, one when the ring falls below the level set in Settings and one when
-  a charging ring reaches the level set there, each once per charge or discharge.
-- **Settings** for who is wearing the ring — name, sex, age, height and weight, which the ring
-  itself uses to work out distance and calories — plus the step goal, reading interval, the two
-  battery warning levels and the wear-detection cadence (Off / Eco / Balanced / Fast, which trades
-  ring battery against how quickly a worn or unworn ring is noticed). Metric or imperial, though
-  the ring is always told metric. Light and dark, following the system.
+- **Notifications** include an optional bedtime reminder and morning sleep report, both off
+  by default. Vitals also lets you know when the step counter appears stuck, when it records
+  a walk or run and when the ring has been out of reach for a couple of hours. Two alerts
+  share the **Ring battery** channel. One warns when the battery reaches or falls below the
+  low level you choose. The other tells you when charging reaches your target. Set either
+  alert to Off in Settings.
+- **Settings** lets you edit your profile (name, sex, age, height and weight), step goal, reading
+  interval and battery alerts. The ring uses your profile to estimate distance and calories.
+  Choose how often Vitals checks whether you're wearing the ring (Off, Eco, Balanced or Fast)
+  and how long a detected workout can pause before it ends (3–60 minutes, 10 by default).
+  Choose metric or imperial units for display. The ring always receives metric values.
+  Light and dark themes follow your phone's settings.
 - **A foreground service** keeps the Bluetooth link open so readings arrive while the app is
   closed. The ring measures on its own schedule and pushes results, so the work is staying
   connected, not polling — and checking the step count keeps coming, since a subscription can
@@ -191,22 +190,23 @@ exercise. What the ring *does* do, unprompted, is push its running step total
 every couple of seconds for as long as anything is connected.
 
 The difference between two of those pushes is cadence, and a cadence that holds is what a walk
-actually is.
+actually is. The example below uses a three-minute rest limit.
 
 <div align="center">
 <img src="docs/assets/workout.svg" alt="Cadence thresholds, a five-minute confirmation, and a backdated start" width="100%">
 </div>
 
-Confirming a session turns the heart sensor on for as long as the session lasts, which costs the
-ring's battery — so the detector is deliberately slow to believe it, and a brisk crossing of the
-kitchen is not enough. Once believed, the session is **backdated to when the walking began**
-rather than to the late moment the threshold was finally met, or every detected workout would be
-five minutes shorter than the one that happened.
+Vitals waits for five minutes of steady walking or running before starting the heart sensor.
+That saves battery on short trips around the house. Once confirmed, the workout is
+**backdated to when the walking began** so those first five minutes count.
 
-While a session runs, the heart sensor is driven continuously rather than every quarter of an
-hour, so what is kept is a curve rather than a scattering of points. Anything the step counter
-cannot see — cycling, yoga, the weights room — is still started by hand, and either way a session
-is stored whole, with its sport, duration and heart curve, rather than averaged into the day.
+During a detected workout the heart sensor runs continuously while you move. After two minutes
+of stillness, Vitals pauses the sensor and keeps the session open. When you return to a walking
+or running pace, the sensor starts again. If the rest reaches the limit you set in
+**Settings → Workouts → Rest before ending**, Vitals ends the session at the last step.
+
+Start activities such as cycling, yoga or weight training by hand. Vitals saves the sport,
+duration and heart rate curve with each workout.
 
 The logic lives in [`WorkoutDetector.kt`](vitals/src/main/java/uk/co/r99vitals/WorkoutDetector.kt)
 and is covered by [`WorkoutDetectorTest.kt`](vitals/src/test/java/uk/co/r99vitals/WorkoutDetectorTest.kt).

@@ -193,6 +193,9 @@ class CollectorService : Service() {
             live.clear()
         }
         saved.edit().remove("detectedSport").remove("detectedSince").remove("manualWorkout").apply()
+        detector.restAfterMinutes(
+            saved.getInt("workoutRestAfter", WorkoutDetector.Settings.DEFAULT_REST_MINUTES)
+        )
         handler.post(watchForTheEnd)
         handler.postDelayed(watchSteps, 60_000)
         handler.postDelayed(watchCharging, CHARGING_ASK)
@@ -216,6 +219,9 @@ class CollectorService : Service() {
             // next battery answer, which can be two minutes away.
             BATTERY_SETTINGS -> checkBattery()
             WEAR_SETTINGS -> applyWearMode()
+            WORKOUT_SETTINGS -> detector.restAfterMinutes(
+                saved.getInt("workoutRestAfter", WorkoutDetector.Settings.DEFAULT_REST_MINUTES)
+            )
         }
         // A route that could not be followed after a restart, because Android lets location be
         // taken up only while the app is in front, is taken up again now that it has been opened.
@@ -245,7 +251,7 @@ class CollectorService : Service() {
         val sport = manual?.sport ?: detector.takeIf { it.inProgress }?.sport
         // Steps lead otherwise, the way a step counter should read at a glance on the lock screen.
         val title = when {
-            sport != null -> "$sport · ${elapsedMinutes()} min"
+            sport != null -> if (detector.paused) "Paused · $sport" else "$sport · ${elapsedMinutes()} min"
             steps > 0 -> "%,d steps".format(steps)
             else -> "Collecting from your ring"
         }
@@ -553,6 +559,19 @@ class CollectorService : Service() {
     private fun handle(event: WorkoutDetector.Event?) {
         when (event) {
             is WorkoutDetector.Event.Started -> begin(event)
+            is WorkoutDetector.Event.Paused -> {
+                // Keep the session and its backdated start, but spare the ring's sensor while the
+                // wearer stretches. watchWear stays quiet because inProgress is still true.
+                handler.removeCallbacks(keepMeasuring)
+                send(Ring.stopMeasuring(), Ring.streamLive(false))
+                log.note("workout paused: sensor off")
+                refresh()
+            }
+            is WorkoutDetector.Event.Resumed -> {
+                measureForTheSession()
+                log.note("workout resumed: sensor on")
+                refresh()
+            }
             is WorkoutDetector.Event.Ended -> end(event)
             null -> Unit
         }
@@ -1421,6 +1440,8 @@ class CollectorService : Service() {
         const val BATTERY_SETTINGS = "uk.co.r99vitals.BATTERY_SETTINGS"
         /** Settings telling the collector that the wear-probe mode has changed. */
         const val WEAR_SETTINGS = "uk.co.r99vitals.WEAR_SETTINGS"
+        /** Settings telling the collector that the workout rest threshold has changed. */
+        const val WORKOUT_SETTINGS = "uk.co.r99vitals.WORKOUT_SETTINGS"
 
         /**
          * A session the wearer started and never finished is given up on after this, so a
@@ -1445,6 +1466,9 @@ class CollectorService : Service() {
         /** Switch the wear probe to the mode just chosen in Settings, without waiting for a poll. */
         fun wearSettingsChanged(context: Context) =
             send(context, Intent(context, CollectorService::class.java).setAction(WEAR_SETTINGS))
+        /** Apply a new workout rest threshold straight away, without losing a session in flight. */
+        fun workoutSettingsChanged(context: Context) =
+            send(context, Intent(context, CollectorService::class.java).setAction(WORKOUT_SETTINGS))
 
         private fun send(context: Context, intent: Intent) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent)

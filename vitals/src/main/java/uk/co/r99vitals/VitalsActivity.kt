@@ -88,6 +88,8 @@ class VitalsActivity : AppCompatActivity() {
     private var batteryAlerts by mutableStateOf(BatteryAlerts())
     /** How often the collector probes the ring for wear — a direct trade with ring battery. */
     private var wearProbe by mutableStateOf(WearProbeMode.DEFAULT)
+    /** How long a detected workout tolerates a rest before ending, in whole minutes. */
+    private var workoutRest by mutableStateOf(WorkoutDetector.Settings.DEFAULT_REST_MINUTES)
     private val saved by lazy { getSharedPreferences("ring", MODE_PRIVATE) }
     private var ringAddress: String?
         get() = saved.getString("address", null)
@@ -209,6 +211,8 @@ class VitalsActivity : AppCompatActivity() {
             saved.edit().putBoolean("worn", true).apply()
             ui = ui.copy(worn = true)
         }
+        workoutRest = saved.getInt("workoutRestAfter", WorkoutDetector.Settings.DEFAULT_REST_MINUTES)
+            .coerceIn(WorkoutDetector.Settings.MIN_REST_MINUTES, WorkoutDetector.Settings.MAX_REST_MINUTES)
         val onboardingSeen = saved.getInt("onboardingSeen", 0)
         val lastHeart = history.latest("heart")
         val lastOxygen = history.latest("oxygen")
@@ -275,6 +279,8 @@ class VitalsActivity : AppCompatActivity() {
                     },
                     wearProbe = wearProbe,
                     onWearProbe = { updateWearProbe(it) },
+                    workoutRest = workoutRest,
+                    onWorkoutRest = { updateWorkoutRest(it) },
                     onProfile = { updateProfile(it) },
                     onNightMode = { mode ->
                         nightMode = mode
@@ -429,6 +435,13 @@ class VitalsActivity : AppCompatActivity() {
             ui = ui.copy(worn = true)
         }
         if (ringAddress != null) CollectorService.wearSettingsChanged(this)
+    private fun updateWorkoutRest(minutes: Int) {
+        val clamped = minutes.coerceIn(
+            WorkoutDetector.Settings.MIN_REST_MINUTES, WorkoutDetector.Settings.MAX_REST_MINUTES
+        )
+        workoutRest = clamped
+        saved.edit().putInt("workoutRestAfter", clamped).apply()
+        if (ringAddress != null) CollectorService.workoutSettingsChanged(this)
     }
 
     private val onboardingNotifications = registerForActivityResult(

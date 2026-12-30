@@ -184,6 +184,9 @@ fun SettingsPage(
     /** How often the collector measures the ring just to learn whether it is on a finger. */
     wearProbe: WearProbeMode,
     onWearProbe: (WearProbeMode) -> Unit,
+    /** How long a detected workout tolerates a rest before ending, in whole minutes. */
+    workoutRest: Int,
+    onWorkoutRest: (Int) -> Unit,
     onProfile: (Profile) -> Unit,
     onNightMode: (Int) -> Unit,
     onGoal: (Int) -> Unit,
@@ -226,6 +229,8 @@ fun SettingsPage(
         battery = battery,
         onBattery = onBattery,
         onBatteryDone = onBatteryDone,
+        workoutRest = workoutRest,
+        onWorkoutRest = onWorkoutRest,
         onProfile = onProfile,
         onGoal = onGoal,
         onDismiss = { editing = Editing.None }
@@ -360,13 +365,16 @@ fun SettingsPage(
         Section("WORKOUTS")
         Panel {
             Pick("Find walks and runs on their own", autoWorkouts) { onAutoWorkouts(!autoWorkouts) }
+            Divider()
+            Value("Rest before ending", "$workoutRest min") { editing = Editing.WorkoutRest }
         }
         Note(
-            "Five minutes of steady walking pace starts a session, and it ends once you stop. " +
-                "It runs the heart sensor continuously for as long as the session lasts, which " +
-                "is what makes the curve worth keeping and what costs the ring's battery — turn " +
-                "it off and workouts are only the ones you start yourself. The ring cannot see " +
-                "cycling or yoga either way: neither makes steps."
+            "Five minutes of steady walking pace starts a session. After two minutes of stillness " +
+                "the heart sensor pauses without ending it, so stretching mid-run does not split " +
+                "the workout; a rest longer than the time above ends it. It runs the heart sensor " +
+                "continuously while moving, which is what makes the curve worth keeping and what " +
+                "costs the ring's battery — turn detection off and workouts are only the ones you " +
+                "start yourself. The ring cannot see cycling or yoga either way: neither makes steps."
         )
         Panel {
             Route.SPORTS.forEachIndexed { i, sport ->
@@ -598,7 +606,7 @@ private fun Field(label: String, value: String, onChange: (String) -> Unit) {
 
 /** Which value a wheel is currently being shown for, if any. */
 private enum class Editing {
-    None, Birthday, Height, Weight, Goal, Bedtime, WakeTime, LowBattery, ChargedBattery
+    None, Birthday, Height, Weight, Goal, Bedtime, WakeTime, LowBattery, ChargedBattery, WorkoutRest
 }
 
 internal val birthdayFormat = java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy")
@@ -659,6 +667,8 @@ private fun WheelSheet(
     battery: BatteryAlerts,
     onBattery: (BatteryAlerts) -> Unit,
     onBatteryDone: () -> Unit,
+    workoutRest: Int,
+    onWorkoutRest: (Int) -> Unit,
     onProfile: (Profile) -> Unit,
     onGoal: (Int) -> Unit,
     onDismiss: () -> Unit
@@ -720,6 +730,7 @@ private fun WheelSheet(
                     Editing.WakeTime -> "Wake time"
                     Editing.LowBattery -> "Warn me below"
                     Editing.ChargedBattery -> "Charged to"
+                    Editing.WorkoutRest -> "Rest before ending"
                     else -> "Daily step goal"
                 },
                 color = Ink.text, fontSize = 22.sp, fontWeight = FontWeight.Medium
@@ -853,6 +864,12 @@ private fun WheelSheet(
                         else onBattery(battery.copy(charged = value))
                     }
                 }
+                Editing.WorkoutRest -> Picker(
+                    workoutRest,
+                    WorkoutDetector.Settings.MIN_REST_MINUTES..WorkoutDetector.Settings.MAX_REST_MINUTES,
+                    { "$it min" },
+                    Modifier.width(160.dp)
+                ) { onWorkoutRest(it) }
                 // Whole hundreds: nobody sets a goal of 10,137.
                 else -> Picker(stepGoal, 1_000..30_000 step 500, { "%,d".format(it) }, Modifier.width(180.dp)) {
                     onGoal(it)

@@ -100,6 +100,9 @@ vital tab carries its own chart, statistics and day-by-day history.
   battery warning levels and the wear-detection cadence (Off / Eco / Balanced / Fast, which trades
   ring battery against how quickly a worn or unworn ring is noticed). Metric or imperial, though
   the ring is always told metric. Light and dark, following the system.
+  battery warning levels and how long a detected workout tolerates a rest before ending (3–60 min,
+  default 10). Metric or imperial, though the ring is always told metric. Light and dark,
+  following the system.
 - **A foreground service** keeps the Bluetooth link open so readings arrive while the app is
   closed. The ring measures on its own schedule and pushes results, so the work is staying
   connected, not polling — and checking the step count keeps coming, since a subscription can
@@ -204,7 +207,9 @@ rather than to the late moment the threshold was finally met, or every detected 
 five minutes shorter than the one that happened.
 
 While a session runs, the heart sensor is driven continuously rather than every quarter of an
-hour, so what is kept is a curve rather than a scattering of points. Anything the step counter
+hour, so what is kept is a curve rather than a scattering of points. Two minutes of stillness
+pauses that sensor without ending the session, so stretching mid-run does not split it in two;
+only a stop longer than the rest time set in Settings (3–60 min, 10 by default) ends it. Anything the step counter
 cannot see — cycling, yoga, the weights room — is still started by hand, and either way a session
 is stored whole, with its sport, duration and heart curve, rather than averaged into the day.
 

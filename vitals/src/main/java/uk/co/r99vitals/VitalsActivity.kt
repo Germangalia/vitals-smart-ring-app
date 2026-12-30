@@ -281,6 +281,9 @@ class VitalsActivity : AppCompatActivity() {
                     onWearProbe = { updateWearProbe(it) },
                     workoutRest = workoutRest,
                     onWorkoutRest = { updateWorkoutRest(it) },
+                    onWorkoutDone = {
+                        if (ringAddress != null) CollectorService.workoutSettingsChanged(this)
+                    },
                     onProfile = { updateProfile(it) },
                     onNightMode = { mode ->
                         nightMode = mode
@@ -441,7 +444,9 @@ class VitalsActivity : AppCompatActivity() {
         )
         workoutRest = clamped
         saved.edit().putInt("workoutRestAfter", clamped).apply()
-        if (ringAddress != null) CollectorService.workoutSettingsChanged(this)
+        // The collector reads this pref whenever it checks the rest threshold, and Settings tells
+        // it once the wheel closes — see onWorkoutDone. Writing on each tick keeps the value the
+        // wearer chose even if the sheet is swiped away.
     }
 
     private val onboardingNotifications = registerForActivityResult(

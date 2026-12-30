@@ -234,6 +234,27 @@ class WorkoutDetectorTest {
         assertEquals(2, ring.events.filterIsInstance<WorkoutDetector.Event.Ended>().size)
     }
 
+    /** Two separate stretches in one run add their pause time and still leave one session. */
+    @Test fun `several pauses in one session accumulate their paused time`() {
+        val detector = WorkoutDetector()
+        val ring = ring(detector)
+        ring.walk(20, 150)
+        ring.rest(4)
+        ring.walk(15, 150)
+        ring.rest(3)
+        ring.walk(15, 150)
+        ring.rest(11)
+        assertEquals(1, ring.events.filterIsInstance<WorkoutDetector.Event.Started>().size)
+        // Two mid-run pauses plus the pause that precedes the final Ended event.
+        assertEquals(3, ring.events.filterIsInstance<WorkoutDetector.Event.Paused>().size)
+        assertEquals(2, ring.events.filterIsInstance<WorkoutDetector.Event.Resumed>().size)
+        val ended = ring.events.filterIsInstance<WorkoutDetector.Event.Ended>().single()
+        assertTrue(
+            "pausedMillis was ${ended.pausedMillis}",
+            kotlin.math.abs(ended.pausedMillis - 7 * 60_000L) <= 6_000L
+        )
+    }
+
     /** Lowering the threshold mid-pause closes it at the last step without double subtraction. */
     @Test fun `lowering the threshold during a pause ends the session cleanly`() {
         val detector = WorkoutDetector()

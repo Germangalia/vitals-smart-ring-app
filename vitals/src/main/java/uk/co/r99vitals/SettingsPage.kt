@@ -187,6 +187,8 @@ fun SettingsPage(
     /** How long a detected workout tolerates a rest before ending, in whole minutes. */
     workoutRest: Int,
     onWorkoutRest: (Int) -> Unit,
+    /** Told once when the wheel closes, so the collector is not restarted on every scroll tick. */
+    onWorkoutDone: () -> Unit,
     onProfile: (Profile) -> Unit,
     onNightMode: (Int) -> Unit,
     onGoal: (Int) -> Unit,
@@ -231,6 +233,7 @@ fun SettingsPage(
         onBatteryDone = onBatteryDone,
         workoutRest = workoutRest,
         onWorkoutRest = onWorkoutRest,
+        onWorkoutDone = onWorkoutDone,
         onProfile = onProfile,
         onGoal = onGoal,
         onDismiss = { editing = Editing.None }
@@ -669,6 +672,7 @@ private fun WheelSheet(
     onBatteryDone: () -> Unit,
     workoutRest: Int,
     onWorkoutRest: (Int) -> Unit,
+    onWorkoutDone: () -> Unit,
     onProfile: (Profile) -> Unit,
     onGoal: (Int) -> Unit,
     onDismiss: () -> Unit
@@ -702,6 +706,7 @@ private fun WheelSheet(
         // Each tick of the wheel has already written its value. The collector only needs to be
         // told once, when the wearer has finished choosing, rather than on every scroll step.
         if (editing == Editing.LowBattery || editing == Editing.ChargedBattery) onBatteryDone()
+        if (editing == Editing.WorkoutRest) onWorkoutDone()
         onDismiss()
     }
 

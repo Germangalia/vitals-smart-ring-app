@@ -6,98 +6,53 @@ One version covers the whole repository. Both apps are built from `r99.version` 
 
 ## Unreleased
 
-### Added
+## 0.5.0 — 30 December 2026
 
-- **Wear detection cadence set in Settings.** *Off / Eco / Balanced / Fast* control how often the
-  collector runs a measurement to learn whether the ring is on a finger — the one steady demand
-  Vitals puts on the ring's optical sensor. Each active step is exactly twice as slow as the last
-  (steady 45 s / 90 s / 3 min, with fast probes three times as often), and Off stops them entirely
-  and falls back to the charging state. Balanced is the default, halving the probes of Fast.
-- **Workout rest threshold set in Settings.** *Workouts → Rest before ending* takes whole minutes
-  from 3 to 60, defaulting to 10. A detected workout now tolerates a longer stop without being
-  split in two: after two minutes of stillness the heart sensor pauses while the session stays
-  open, and resumes when you move again. A stop longer than the chosen threshold still ends it.
-- **Battery warnings set in Settings.** Two levels from 0 to 100 (Off at zero): one warns once
-  when the ring falls below it, the other once when a charging ring reaches it. The charged one is
-  Off until set, so nobody gets a new interruption they did not ask for. Both read the
-  confirmed `deviceInfo` battery level, fire at most once per charge or discharge, and have a
-  notification channel of their own so they can be silenced without touching the other notices.
-  They are local notifications and send nothing anywhere.
+Vitals can now keep a walk or run together through a stretch break. You can also choose
+how often it checks whether you're wearing the ring and when it warns you about the battery.
 
-### Changed
+For the everyday app, install **vitals-0.5.0.apk** over your existing copy to keep your
+readings. **ring-debugger-0.5.0.apk** is the separate Bluetooth debugging tool.
 
-- **Finger on/off detection no longer runs at a fixed fast cadence.** It defaults to Balanced —
-  half as many measurements as Fast — and can be set to Off, Eco, Balanced or Fast in Settings to
-  trade battery life against how soon a worn or unworn ring is noticed.
-- **Finger on/off is detected faster.** The wear probe now quickens to every 15 seconds while the
-  state is changing or just after connecting, and eases back to every 45 seconds once it holds, so
-  taking the ring off or putting it on is noticed within a probe or two rather than up to a minute.
-  A probe the link glitched on is retried straight away instead of after a full wait, and the probe
-  is given a little longer to hear a slow finger, so an on-finger ring is never briefly misread as off.
+### Ring settings
 
-### Fixed
+- **Battery alerts** use the battery percentage and charging state from the same ring
+  reading. The low warning defaults to 20%. Set a charging target if you want a reminder
+  to take the ring off the charger. Set either level to zero to turn that alert off.
+  Both alerts use the Ring battery notification channel.
+- **Wear detection** defaults to Balanced, which checks every 90 seconds once the ring
+  settles. Eco checks every three minutes and Fast every 45 seconds. Each mode checks
+  more often just after reconnecting or when the wear state changes. Off disables these
+  checks, so the ring may record readings while off your finger.
 
-- **Putting the ring on charge cannot announce a flat battery.** The battery warnings now judge a
-  level against the charging state from the same answer, rather than the state from the last poll.
-  Only the verified `deviceInfo` percentage feeds them; the inferred `06 15` push stays out of the
-  decision until it has been independently verified.
-- **Workout heart rate stays with the workout.** Readings taken during a workout were written
-  into the day's readings as well, so a run's hour of high heart rates sat among the scheduled
-  resting ones and pulled up the day's averages and trends. A workout's readings now go to the
-  workout only, including any the ring stored during it, and the day's readings are only the
-  scheduled ones and the ones you take. A workout also keeps its heart rate when scheduled heart
-  readings are switched off, which used to drop it. Workout heart rate goes to Health Connect
-  with its workout instead of among the day's readings.
-- **Pace no longer carries on through a stop.** Stood at a crossing, the pace shown was the pace
-  from before the stop, since nothing new arrived to replace it. It now clears after half a minute
-  without moving.
+### Workouts
 
-- **A workout you start keeps recording with the app closed.** It used to live in the Workout
-  screen's own memory, so it ended whenever Android reclaimed the screen, as it often does during a
-  run with the phone in a pocket. The collector now runs it, as it already ran detected walks, and
-  writes it down as it goes. A collector restarted mid-session picks the session up again, readings
-  included, and starts the ring measuring again once it reconnects. This is groundwork for GPS routes,
-  which need a session that outlives the screen.
-- **Readings the ring took while out of reach arrive without opening the app.** The ring measures
-  on its schedule and keeps the results in its own store until asked, and only the open app used to
-  ask, so a long enough spell away could see them rotated off the ring first. The collector now asks
-  on every reconnection and every half hour.
-- **A reading stamped in the future no longer splinters the ones after it.** A record the ring
-  stored while its clock ran ahead sorted after every live reading, so each new heart rate became a
-  row of its own rather than settling into the last, several a second during a workout. Readings
-  now settle against the newest one that has actually happened, and such a record is not shown as
-  the latest.
+- **Rest before ending** lets you choose a rest limit from 3 to 60 minutes, with a
+  default of 10. After two minutes of stillness during a detected walk or run, the
+  heart sensor pauses. It resumes when you return to walking or running pace. If you
+  reach the rest limit, Vitals ends the workout at your last step.
+- A Bluetooth reconnect during a pause keeps the workout sensor off. A shorter rest
+  limit takes effect immediately, and isolated steps during a pause no longer extend it.
+- Workouts you start yourself keep recording when the app closes. Vitals can resume
+  the session after the collector restarts.
+- **Optional GPS routes** for manually started walks, runs and rides show distance, moving
+  time, splits and pace. The workout screen shows the route and plots pace alongside
+  heart rate. You can skip location permission, turn routes off per sport, delete an
+  individual route or share it as GPX.
+- **Health Connect** can receive workouts, heart rate, distance and, with separate
+  permission, routes. Sending a workout again replaces the previous copy.
 
-### Added
+### Other fixes
 
-- **Walks, runs and rides record their route** from the phone's own GPS (not Google's location
-  service, so it works without Google apps). Location is asked for the first time one is started,
-  and followed only while that workout is running. The route stays on the phone, in a file of its own.
-- **Distance and pace, live on the workout's notification** ("1.24 km · 5:32 /km", or speed for a
-  ride), in kilometres or miles as set. A phone standing still does not add distance: positions are
-  averaged over a few seconds and count only once they have moved clearly past the GPS's own stated
-  accuracy, and jumps nobody could make, such as reflections off buildings, are dropped. Until the
-  GPS has a good enough fix it says "Waiting for GPS".
-- **The Workout screen shows the route.** While a walk, run or ride is going, a card shows the
-  distance, current and average pace (speed for a ride) and the shape of the route so far. Each
-  finished session lists its distance and pace, and **Show route** opens the shape of the route
-  drawn without a map, its splits per kilometre or mile, and moving time against the whole. A
-  route can be deleted from there, with a second tap to be sure, keeping the session's distance.
-- **Pace and heart rate on one timeline**, under a finished workout's route: when the pace
-  dropped on a hill and the heart rate rose anyway. Heart readings in a workout now keep the time
-  they were taken; workouts saved before this show the route and splits without the chart.
-- **Share a route as GPX**, from **Show route** on a finished workout, to any app that opens one
-  (OsmAnd, Strava and the like), which is how a route gets onto a real map. Nothing is sent
-  unless you pick an app to send it to.
-- **Workouts go to Health Connect**, with the other readings, when you send them: each as an
-  exercise session of the right sport, with its route where one was kept and Health Connect's
-  separate route permission is allowed, and its distance. Sending again replaces a workout rather
-  than adding it twice.
-- **Settings → Workouts chooses which sports record a route**: walks, runs and rides, all on
-  unless turned off.
-- **Setup asks for location**, on a page of its own before finding the ring, saying to choose
-  "While using the app", which is all a route needs. It can be skipped; a walk started later asks
-  again.
+- Workout heart rate stays with the workout, keeping it out of daily resting averages.
+  The workout still captures heart rate when scheduled heart readings are off.
+- Pace clears after half a minute without movement.
+- Vitals retrieves stored readings on reconnect and every half hour. A future-dated
+  reading no longer splits later readings into separate rows. Removing a reading
+  also keeps it from returning on the next sync.
+
+Thanks to @Germangalia for the battery alerts, wear detection settings and workout
+pause improvements in #2, #3 and #4.
 
 ## 0.4.1 — 14 September 2026
 

@@ -22,6 +22,13 @@ import com.jieli.jl_bt_ota.model.base.BaseError
 import com.jieli.jl_bt_ota.model.response.TargetInfoResponse
 import java.util.UUID
 
+/** Bluetooth access can be revoked between connecting and starting service discovery. */
+internal fun discoverOtaServices(discover: () -> Boolean): String? = try {
+    if (discover()) null else "Could not start Bluetooth service discovery"
+} catch (_: SecurityException) {
+    "Bluetooth permission was lost while connecting to the ring"
+}
+
 /**
  * Flashes the ring's firmware over BLE.
  *
@@ -198,7 +205,7 @@ class RingOta(
             chunk = (mtu - 3).coerceAtLeast(DEFAULT_CHUNK)
             getBluetoothOption().setMtu(mtu)
             device?.let { this@RingOta.onMtuChanged(g, mtu, status) }
-            g.discoverServices()
+            discoverOtaServices(g::discoverServices)?.let { fail(it) }
         }
 
         @SuppressLint("MissingPermission")

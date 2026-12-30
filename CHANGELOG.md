@@ -44,6 +44,8 @@ readings. **ring-debugger-0.5.0.apk** is the separate Bluetooth debugging tool.
 
 ### Other fixes
 
+- The firmware updater reports a connection error if Bluetooth permission is lost
+  or the phone cannot start service discovery.
 - Workout heart rate stays with the workout, keeping it out of daily resting averages.
   The workout still captures heart rate when scheduled heart readings are off.
 - Pace clears after half a minute without movement.

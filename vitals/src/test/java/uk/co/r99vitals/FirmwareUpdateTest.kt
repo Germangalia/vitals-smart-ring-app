@@ -13,6 +13,19 @@ import org.junit.Test
  */
 class FirmwareUpdateTest {
 
+    @Test fun `service discovery waits for the callback when the request succeeds`() {
+        assertNull(discoverOtaServices { true })
+    }
+
+    @Test fun `a rejected discovery request reports failure immediately`() {
+        assertEquals("Could not start Bluetooth service discovery", discoverOtaServices { false })
+    }
+
+    @Test fun `losing Bluetooth permission during discovery reports a connection failure`() {
+        val error = discoverOtaServices { throw SecurityException("Permission denied") }
+        assertEquals("Bluetooth permission was lost while connecting to the ring", error)
+    }
+
     // Trimmed from the real manifest: empty general url, a MAC-gated V2.34, two addresses allowed.
     private val manifest = """
         <plist><dict>

@@ -438,6 +438,8 @@ class VitalsActivity : AppCompatActivity() {
             ui = ui.copy(worn = true)
         }
         if (ringAddress != null) CollectorService.wearSettingsChanged(this)
+    }
+
     private fun updateWorkoutRest(minutes: Int) {
         val clamped = minutes.coerceIn(
             WorkoutDetector.Settings.MIN_REST_MINUTES, WorkoutDetector.Settings.MAX_REST_MINUTES

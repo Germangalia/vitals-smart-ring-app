@@ -78,6 +78,13 @@ class CollectorService : Service() {
 
     private val sessionRunning get() = detector.inProgress || manual != null
 
+    /**
+     * Whether the ring's heart sensor should be driven. A detected workout that is paused keeps
+     * [sessionRunning] true so its session stays open, but must leave the sensor off — including
+     * when a reconnect queues [measureForTheSession]. A manual workout always keeps measuring.
+     */
+    private val sensorWanted get() = manual != null || (detector.inProgress && !detector.paused)
+
     /** The heart curve of the session going on now, kept whole rather than folded into the day. */
     private var sessionBeats = mutableListOf<Int>()
     private var sessionBeatTimes = mutableListOf<Long>()
@@ -194,7 +201,8 @@ class CollectorService : Service() {
         }
         saved.edit().remove("detectedSport").remove("detectedSince").remove("manualWorkout").apply()
         detector.restAfterMinutes(
-            saved.getInt("workoutRestAfter", WorkoutDetector.Settings.DEFAULT_REST_MINUTES)
+            saved.getInt("workoutRestAfter", WorkoutDetector.Settings.DEFAULT_REST_MINUTES),
+            System.currentTimeMillis()
         )
         handler.post(watchForTheEnd)
         handler.postDelayed(watchSteps, 60_000)
@@ -219,8 +227,11 @@ class CollectorService : Service() {
             // next battery answer, which can be two minutes away.
             BATTERY_SETTINGS -> checkBattery()
             WEAR_SETTINGS -> applyWearMode()
-            WORKOUT_SETTINGS -> detector.restAfterMinutes(
-                saved.getInt("workoutRestAfter", WorkoutDetector.Settings.DEFAULT_REST_MINUTES)
+            WORKOUT_SETTINGS -> handle(
+                detector.restAfterMinutes(
+                    saved.getInt("workoutRestAfter", WorkoutDetector.Settings.DEFAULT_REST_MINUTES),
+                    System.currentTimeMillis()
+                )
             )
         }
         // A route that could not be followed after a restart, because Android lets location be
@@ -522,7 +533,7 @@ class CollectorService : Service() {
      */
     private val keepMeasuring = object : Runnable {
         override fun run() {
-            if (!sessionRunning) return
+            if (!sensorWanted) return
             send(Ring.startMeasuring(Ring.HEART))
             handler.postDelayed(this, 35_000)
         }
@@ -686,6 +697,9 @@ class CollectorService : Service() {
      * the link comes back, since a ring that dropped out mid-run has forgotten it was asked.
      */
     private fun measureForTheSession() {
+        // Guarded here too: onServicesDiscovered posts this to the handler, so the pause may have
+        // begun by the time the queued callback actually runs.
+        if (!sensorWanted) return
         send(Ring.streamLive(true), Ring.startMeasuring(Ring.HEART))
         handler.removeCallbacks(keepMeasuring)
         handler.postDelayed(keepMeasuring, 35_000)
@@ -752,7 +766,7 @@ class CollectorService : Service() {
      */
     private fun heard(bpm: Int) {
         latest = "$bpm bpm"
-        if (sessionRunning) keepBeat(bpm)
+        if (sensorWanted) keepBeat(bpm)
         else if (chosenMonitors().heart) history.record("heart", bpm)
         refresh()
     }
@@ -1176,7 +1190,7 @@ class CollectorService : Service() {
             handler.post { askForSteps(gatt) }
             // And whether it is charging, before the first reading is taken at its word.
             enqueue { writeCommand(gatt, Ring.deviceInfo()) }
-            if (sessionRunning) handler.post { measureForTheSession() }
+            if (sensorWanted) handler.post { measureForTheSession() }
             else if (settleSensor) send(Ring.stopMeasuring(), Ring.streamLive(false))
             settleSensor = false
             // A fresh link may be a ring just picked up; learn its wear promptly, then settle.

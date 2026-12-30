@@ -200,7 +200,8 @@ class WorkoutDetectorTest {
         val ended = ring.events.filterIsInstance<WorkoutDetector.Event.Ended>().single()
         assertTrue(
             "pausedMillis was ${ended.pausedMillis}",
-            kotlin.math.abs(ended.pausedMillis - 5 * 60_000L) <= 4_000L
+            // Resumed is emitted when walking cadence is confirmed (~30 s after the first step).
+            kotlin.math.abs(ended.pausedMillis - 5 * 60_000L) <= 45_000L
         )
         assertEquals(WorkoutDetector.RUN, ended.sport)
         assertFalse(detector.inProgress)
@@ -251,7 +252,7 @@ class WorkoutDetectorTest {
         val ended = ring.events.filterIsInstance<WorkoutDetector.Event.Ended>().single()
         assertTrue(
             "pausedMillis was ${ended.pausedMillis}",
-            kotlin.math.abs(ended.pausedMillis - 7 * 60_000L) <= 6_000L
+            kotlin.math.abs(ended.pausedMillis - 7 * 60_000L) <= 100_000L
         )
     }
 
@@ -269,6 +270,55 @@ class WorkoutDetectorTest {
         assertEquals(lastStepAt, ended.endedAt)
         assertEquals(0L, ended.pausedMillis)
         assertFalse(detector.inProgress)
+    }
+
+    /** Shortening the limit mid-pause must end the session even if the very next push has steps. */
+    @Test fun `shortening the rest limit mid-pause wins over a stepping push`() {
+        val detector = WorkoutDetector()
+        val ring = ring(detector)
+        ring.walk(10, 150)
+        val lastStepAt = ring.at
+        ring.rest(5)
+        assertTrue(detector.paused)
+        // The setting changes just before a push carrying steps arrives, with no quiet() in between.
+        assertNull(detector.restAfterMinutes(4))
+        ring.walk(1, 150)
+        val ended = ring.events.filterIsInstance<WorkoutDetector.Event.Ended>().single()
+        assertEquals(lastStepAt, ended.endedAt)
+        assertEquals(0, ring.events.filterIsInstance<WorkoutDetector.Event.Resumed>().size)
+        assertFalse(detector.inProgress)
+    }
+
+    /** Applying a shorter limit while already past it ends the session immediately. */
+    @Test fun `applying a shorter rest limit during an overlong pause ends at once`() {
+        val detector = WorkoutDetector()
+        val ring = ring(detector)
+        ring.walk(10, 150)
+        val lastStepAt = ring.at
+        ring.rest(5)
+        val event = detector.restAfterMinutes(4, ring.at)
+        assertTrue(event is WorkoutDetector.Event.Ended)
+        assertEquals(lastStepAt, (event as WorkoutDetector.Event.Ended).endedAt)
+        assertFalse(detector.inProgress)
+    }
+
+    /** One stray step a minute while stretching cannot keep a paused session alive forever. */
+    @Test fun `isolated steps cannot extend a pause indefinitely`() {
+        val detector = WorkoutDetector()
+        val ring = ring(detector)
+        ring.walk(10, 150)
+        val lastStepAt = ring.at
+        ring.rest(5)
+        assertTrue(detector.paused)
+        repeat(60) { ring.walk(1, 1) }
+        val ended = ring.events.filterIsInstance<WorkoutDetector.Event.Ended>().single()
+        assertFalse(detector.inProgress)
+        assertFalse(detector.paused)
+        assertEquals(lastStepAt, ended.endedAt)
+        assertEquals(0, ring.events.filterIsInstance<WorkoutDetector.Event.Resumed>().size)
+        assertTrue("stray steps counted: ${ended.steps}", ended.steps < 4_000)
+        ring.walk(8, 150)
+        assertEquals(2, ring.events.filterIsInstance<WorkoutDetector.Event.Started>().size)
     }
 
     /** The clock-based check pauses a confirmed session too when pushes stop altogether. */

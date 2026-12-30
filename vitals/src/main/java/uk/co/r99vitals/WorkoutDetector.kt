@@ -93,8 +93,6 @@ class WorkoutDetector(private var settings: Settings = Settings()) {
 
     /** When the current pause began, or null if the session is not paused. */
     private var pausedFrom: Long? = null
-    /** The first push after [pausedFrom], which is the real moment movement resumed. */
-    private var firstAfterPause: Long? = null
     /** Time spent in already-closed pauses, excluding any pause still open. */
     private var pausedMillis = 0L
 
@@ -116,10 +114,17 @@ class WorkoutDetector(private var settings: Settings = Settings()) {
     /** Steps counted into the session so far, for the record it will eventually be saved as. */
     val steps: Int get() = walked
 
-    /** Apply a new rest threshold without losing a session or pause already in progress. */
-    fun restAfterMinutes(minutes: Int) {
+    /**
+     * Apply a new rest threshold without losing a session or pause already in progress.
+     *
+     * If the stillness before this call already exceeds the new, shorter threshold, the session
+     * ends now rather than waiting for the next push to expose it.
+     */
+    fun restAfterMinutes(minutes: Int, now: Long = 0L): Event? {
         val clamped = minutes.coerceIn(Settings.MIN_REST_MINUTES, Settings.MAX_REST_MINUTES)
         settings = settings.copy(restAfter = clamped * 60_000L)
+        val began = startedAt ?: return null
+        return if (lastStep > 0L && now - lastStep >= settings.restAfter) finish(began) else null
     }
 
     /**
@@ -138,14 +143,24 @@ class WorkoutDetector(private var settings: Settings = Settings()) {
         lastTotal = total
         lastAt = at
 
-        if (added > 0) lastStep = at
-        // The first push carrying steps after the pause is the real resume moment.
-        if (pausedFrom != null && added > 0 && firstAfterPause == null) firstAfterPause = at
+        // Stillness before this push, captured before any steps here can reset lastStep.
+        val stillBefore = if (lastStep > 0L) at - lastStep else 0L
         window.addLast(Sample(at, added))
         while (window.size > 1 && at - window.first().at > settings.window) window.removeFirst()
 
         val cadence = cadence(at)
         val moving = cadence != null && cadence >= settings.walking
+        val began = startedAt
+        val resumed = began != null && moving && pausedFrom != null
+        // A stop already past the chosen threshold ends the session before this push's steps can
+        // reset the clock — including when the threshold was just shortened mid-pause.
+        if (began != null && lastStep > 0L &&
+            (stillBefore >= settings.restAfter || at - lastStep >= settings.restAfter)
+        ) return finish(began)
+        // While paused, only a burst that establishes walking cadence moves the clock. Isolated
+        // steps while stretching must not hold the pause open indefinitely or backdate Resumed.
+        if (added > 0 && (pausedFrom == null || resumed)) lastStep = at
+
         if (moving) {
             fastest = maxOf(fastest, cadence!!)
             if (walkingSince == null) {
@@ -158,27 +173,21 @@ class WorkoutDetector(private var settings: Settings = Settings()) {
             } else walked += added
         } else {
             walkingSince = null
-            if (startedAt == null) { walked = 0; fastest = 0 } else walked += added
+            if (startedAt == null) { walked = 0; fastest = 0 }
+            else if (pausedFrom == null) walked += added
         }
 
-        val began = startedAt
         if (began != null) {
-            // A stop past the chosen rest threshold ends the session, even from a pause.
-            if (lastStep > 0L && at - lastStep >= settings.restAfter) return finish(began)
-            // Closing a pause comes before anything else, so the sensor restarts on this push.
-            if (moving && pausedFrom != null) {
-                // The first push after the pause is the real resume moment; waiting for the
-                // cadence to form would charge the pause for an extra ~30 s.
-                val resumedAt = firstAfterPause ?: at
-                pausedMillis += resumedAt - pausedFrom!!
+            if (resumed) {
+                // [at] is when walking cadence was actually re-established, not the first stray
+                // step taken while stretching.
+                pausedMillis += at - pausedFrom!!
                 pausedFrom = null
-                firstAfterPause = null
-                return Event.Resumed(resumedAt)
+                return Event.Resumed(at)
             }
             // Strictly past pauseAfter: a two-minute kerb or set of lights is not a pause.
             if (pausedFrom == null && lastStep > 0L && at - lastStep > settings.pauseAfter) {
                 pausedFrom = lastStep
-                firstAfterPause = null
                 // Old samples would dilute the cadence for a minute after resuming.
                 window.clear()
                 return Event.Paused(lastStep)
@@ -212,7 +221,6 @@ class WorkoutDetector(private var settings: Settings = Settings()) {
         if (lastStep > 0L && at - lastStep >= settings.restAfter) return finish(began)
         if (pausedFrom == null && lastStep > 0L && at - lastStep > settings.pauseAfter) {
             pausedFrom = lastStep
-            firstAfterPause = null
             window.clear()
             return Event.Paused(lastStep)
         }
@@ -236,7 +244,6 @@ class WorkoutDetector(private var settings: Settings = Settings()) {
         fastest = 0
         lastStep = 0L
         pausedFrom = null
-        firstAfterPause = null
         pausedMillis = 0L
     }
 

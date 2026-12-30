@@ -168,7 +168,9 @@ class CollectorService : Service() {
         charging = history.chargingAt()
         // Last known, so the home page and the notification do not flash a wrong wear state before
         // the first probe. See watchWear; the open app reads this same value back.
-        worn = saved.getBoolean("worn", true)
+        val savedWorn = saved.getBoolean("worn", true)
+        worn = WearProbe.initialWorn(WearProbeMode.read(saved), savedWorn)
+        if (worn != savedWorn) saved.edit().putBoolean("worn", true).apply()
         promote(location = false)
         ContextCompat.registerReceiver(
             this, unlocked, IntentFilter(Intent.ACTION_USER_PRESENT), ContextCompat.RECEIVER_NOT_EXPORTED
@@ -196,7 +198,8 @@ class CollectorService : Service() {
         handler.postDelayed(watchCharging, CHARGING_ASK)
         // Establish the initial state promptly. Waiting a whole regular interval here leaves the
         // UI saying "on finger" for minutes after a restart even when the ring was already off.
-        handler.postDelayed(watchWear, FIRST_WEAR_ASK)
+        // Off mode has no first probe — see WearProbe.
+        WearProbe.firstAsk(WearProbeMode.read(saved))?.let { handler.postDelayed(watchWear, it) }
         handler.postDelayed(watchForUpdates, 2 * 60_000)
         connect()
     }
@@ -212,6 +215,7 @@ class CollectorService : Service() {
             // Thresholds just changed in Settings: re-read them now instead of waiting for the
             // next battery answer, which can be two minutes away.
             BATTERY_SETTINGS -> checkBattery()
+            WEAR_SETTINGS -> applyWearMode()
         }
         // A route that could not be followed after a restart, because Android lets location be
         // taken up only while the app is in front, is taken up again now that it has been opened.
@@ -946,17 +950,23 @@ class CollectorService : Service() {
      * [markWorn]. Skipped while charging (already paused) or mid-workout (those measurements
      * report wear for free).
      *
-     * How soon it runs again depends on whether anything is changing: [WEAR_ASK_FAST] within
-     * [FAST_WINDOW] of a change or a fresh connection, [WEAR_ASK_STEADY] once the state has held.
+     * How soon it runs again is set by the wearer in Settings — see [WearProbeMode] — and is fast
+     * within the mode's window of a change or a fresh connection, steady once the state has held.
+     * In Off mode the loop stops completely rather than rescheduling itself.
      */
     private val watchWear = object : Runnable {
         override fun run() {
-            handler.postDelayed(this, if (System.currentTimeMillis() < wearFastUntil) WEAR_ASK_FAST else WEAR_ASK_STEADY)
+            val mode = WearProbeMode.read(saved)
+            // Check Off before scheduling the next run: a stopped loop must stay stopped until
+            // Settings explicitly restarts it (see applyWearMode).
+            val wait = WearProbe.interval(mode, System.currentTimeMillis(), wearFastUntil) ?: return
+            handler.postDelayed(this, wait)
             if (charging || probing || sessionRunning) return
             val link = gatt?.takeIf { connected } ?: return
             probing = true
             probeAnswered = false
             suppressAutomaticVitalsFor(PROBE_TIMEOUT + PROBE_SETTLE)
+            if (BuildConfig.DEBUG) log.note("wear probe (${mode.name.lowercase()})")
             enqueue { writeCommand(link, Ring.startMeasuring(Ring.HEART)) }
             // A probe that brings back neither a reading nor a result is abandoned, so a lost one
             // does not leave the sensor running or the flag stuck.
@@ -969,15 +979,35 @@ class CollectorService : Service() {
      * sensor was slow — so probe again soon rather than wait a whole steady interval to retry.
      */
     private val endProbe = Runnable {
-        if (probing && !probeAnswered) probeFastFor(FAST_WINDOW)
+        if (probing && !probeAnswered) probeFastFor()
         endProbeNow()
     }
 
-    /** Enter the fast-probe window, and bring the next probe forward if it was due later. */
-    private fun probeFastFor(window: Long) {
+    /** Settings changed the wear-probe mode: drop any probe in flight and start on the new cadence. */
+    private fun applyWearMode() {
+        val mode = WearProbeMode.read(saved)
+        endProbeNow()
+        handler.removeCallbacks(watchWear)
+        wearFastUntil = 0L
+        if (mode == WearProbeMode.Off) {
+            // No probe will ever update worn again. Start optimistic so live vitals are not
+            // dropped for the rest of this run, matching the charging-only behaviour from before.
+            worn = true
+            saved.edit().putBoolean("worn", true).apply()
+            refresh()
+            return
+        }
+        handler.postDelayed(watchWear, mode.fastMs)
+    }
+
+    /** Enter the fast-probe window for the current mode, and bring the next probe forward. */
+    private fun probeFastFor() {
+        val mode = WearProbeMode.read(saved)
+        val window = WearProbe.window(mode)
+        if (window <= 0) return
         wearFastUntil = maxOf(wearFastUntil, System.currentTimeMillis() + window)
         handler.removeCallbacks(watchWear)
-        handler.postDelayed(watchWear, WEAR_ASK_FAST)
+        WearProbe.firstAsk(mode)?.let { handler.postDelayed(watchWear, it) }
     }
 
     /** Stops a probe's measurement, once its answer is in or it has waited long enough. */
@@ -996,9 +1026,12 @@ class CollectorService : Service() {
     private fun markWorn(on: Boolean) {
         probeAnswered = true
         endProbeNow()
+        // A measurement left in flight when Off was chosen can still report a wear result. In Off
+        // there is no probe to recover from that, so keep the optimistic wear state instead.
+        if (!WearProbe.tracksWorn(WearProbeMode.read(saved))) return
         if (on == worn) return
         worn = on
-        probeFastFor(FAST_WINDOW)
+        probeFastFor()
         // Shared with the open app, which shows it on the home page and cannot probe for itself.
         saved.edit().putBoolean("worn", on).apply()
         log.note(if (on) "ring on a finger: readings resume" else "ring off a finger: readings paused")
@@ -1128,7 +1161,7 @@ class CollectorService : Service() {
             else if (settleSensor) send(Ring.stopMeasuring(), Ring.streamLive(false))
             settleSensor = false
             // A fresh link may be a ring just picked up; learn its wear promptly, then settle.
-            handler.post { probeFastFor(FAST_WINDOW) }
+            handler.post { probeFastFor() }
         }
 
         override fun onMtuChanged(gatt: BluetoothGatt, mtu: Int, status: Int) {
@@ -1365,14 +1398,6 @@ class CollectorService : Service() {
         private const val STORED_ASK = 30 * 60 * 1000L
         /** How often the ring is asked whether it is on the charger. */
         private const val CHARGING_ASK = 2 * 60 * 1000L
-        /** How often the ring is probed for wear while something is changing. See watchWear. */
-        private const val WEAR_ASK_FAST = 15 * 1000L
-        /** And once the state has held for a while, to spare the ring's sensor. */
-        private const val WEAR_ASK_STEADY = 45 * 1000L
-        /** How long a change, a fresh connection, or a glitched probe keeps probing fast. */
-        private const val FAST_WINDOW = 2 * 60 * 1000L
-        /** The first state should be known soon after a collector restart and connection. */
-        private const val FIRST_WEAR_ASK = 15 * 1000L
         /**
          * A wear probe bringing back nothing is abandoned after this. Longer than the ~1 s an
          * off-finger abort takes and the few seconds an on-finger measurement needs to stream its
@@ -1394,6 +1419,8 @@ class CollectorService : Service() {
         private const val SPORT = "sport"
         /** Settings telling the collector that the two battery thresholds have changed. */
         const val BATTERY_SETTINGS = "uk.co.r99vitals.BATTERY_SETTINGS"
+        /** Settings telling the collector that the wear-probe mode has changed. */
+        const val WEAR_SETTINGS = "uk.co.r99vitals.WEAR_SETTINGS"
 
         /**
          * A session the wearer started and never finished is given up on after this, so a
@@ -1414,6 +1441,10 @@ class CollectorService : Service() {
         /** Re-check the battery warnings straight away, with the levels just written by Settings. */
         fun batterySettingsChanged(context: Context) =
             send(context, Intent(context, CollectorService::class.java).setAction(BATTERY_SETTINGS))
+
+        /** Switch the wear probe to the mode just chosen in Settings, without waiting for a poll. */
+        fun wearSettingsChanged(context: Context) =
+            send(context, Intent(context, CollectorService::class.java).setAction(WEAR_SETTINGS))
 
         private fun send(context: Context, intent: Intent) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent)

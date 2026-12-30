@@ -96,9 +96,10 @@ vital tab carries its own chart, statistics and day-by-day history.
   and two battery warnings, one when the ring falls below the level set in Settings and one when
   a charging ring reaches the level set there, each once per charge or discharge.
 - **Settings** for who is wearing the ring — name, sex, age, height and weight, which the ring
-  itself uses to work out distance and calories — plus the step goal, reading interval and the two
-  battery warning levels. Metric or imperial, though the ring is always told metric. Light and
-  dark, following the system.
+  itself uses to work out distance and calories — plus the step goal, reading interval, the two
+  battery warning levels and the wear-detection cadence (Off / Eco / Balanced / Fast, which trades
+  ring battery against how quickly a worn or unworn ring is noticed). Metric or imperial, though
+  the ring is always told metric. Light and dark, following the system.
 - **A foreground service** keeps the Bluetooth link open so readings arrive while the app is
   closed. The ring measures on its own schedule and pushes results, so the work is staying
   connected, not polling — and checking the step count keeps coming, since a subscription can
